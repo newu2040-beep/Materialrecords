@@ -10,5 +10,8 @@ data class Recording(
     val filePath: String,
     val durationMs: Long,
     val timestamp: Long = System.currentTimeMillis(),
-    val amplitudeString: String = "" // Comma-separated list of values (e.g. "4,20,53,60,10,34,...") for wave drawing
+    val amplitudeString: String = "", // Comma-separated list of values (e.g. "4,20,53,60,10,34,...") for wave drawing
+    val tag: String = "Memo",
+    val notes: String = "",
+    val isFavorite: Boolean = false
 )

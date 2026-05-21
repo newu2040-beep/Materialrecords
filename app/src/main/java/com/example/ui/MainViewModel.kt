@@ -41,6 +41,61 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             initialValue = emptyList()
         )
 
+    // --- PERSISTENT SYSTEMS ---
+    private val prefs = application.getSharedPreferences("voice_recorder_prefs", android.content.Context.MODE_PRIVATE)
+
+    private val _currentTheme = MutableStateFlow(prefs.getInt("theme_index", 0))
+    val currentTheme = _currentTheme.asStateFlow()
+
+    private val _isDarkMode = MutableStateFlow(prefs.getBoolean("is_dark_mode", false))
+    val isDarkMode = _isDarkMode.asStateFlow()
+
+    private val _searchQuery = MutableStateFlow("")
+    val searchQuery = _searchQuery.asStateFlow()
+
+    private val _selectedCategory = MutableStateFlow("All")
+    val selectedCategory = _selectedCategory.asStateFlow()
+
+    fun setTheme(index: Int) {
+        _currentTheme.value = index
+        prefs.edit().putInt("theme_index", index).apply()
+    }
+
+    fun toggleDarkMode() {
+        val newValue = !_isDarkMode.value
+        _isDarkMode.value = newValue
+        prefs.edit().putBoolean("is_dark_mode", newValue).apply()
+    }
+
+    fun setSearchQuery(query: String) {
+        _searchQuery.value = query
+    }
+
+    fun setSelectedCategory(category: String) {
+        _selectedCategory.value = category
+    }
+
+    fun toggleFavorite(recording: Recording) {
+        viewModelScope.launch {
+            val updated = recording.copy(isFavorite = !recording.isFavorite)
+            repository.update(updated)
+        }
+    }
+
+    fun updateNotes(recording: Recording, notes: String) {
+        viewModelScope.launch {
+            val updated = recording.copy(notes = notes)
+            repository.update(updated)
+        }
+    }
+
+    fun updateTag(recording: Recording, tag: String) {
+        viewModelScope.launch {
+            val updated = recording.copy(tag = tag)
+            repository.update(updated)
+        }
+    }
+
     private val audioRecorder = AudioRecorder(application)
     private val audioPlayer = AudioPlayer()
 

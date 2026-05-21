@@ -13,6 +13,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
@@ -87,6 +89,31 @@ fun VoiceRecorderApp(
     val renameTarget by viewModel.renameTarget.collectAsStateWithLifecycle()
     val isProcessing by viewModel.isProcessing.collectAsStateWithLifecycle()
 
+    // Observables for new features
+    val searchQuery by viewModel.searchQuery.collectAsStateWithLifecycle()
+    val selectedCategory by viewModel.selectedCategory.collectAsStateWithLifecycle()
+    val currentThemeIndex by viewModel.currentTheme.collectAsStateWithLifecycle()
+    val isDarkMode by viewModel.isDarkMode.collectAsStateWithLifecycle()
+
+    var isSearchExpanded by remember { mutableStateOf(false) }
+    var isThemeStudioExpanded by remember { mutableStateOf(false) }
+
+    // High performance local indexing & category segregation
+    val filteredRecordings = remember(recordings, searchQuery, selectedCategory) {
+        recordings.filter { rec ->
+            val matchesSearch = searchQuery.isBlank() || 
+                    rec.name.contains(searchQuery, ignoreCase = true) ||
+                    rec.notes.contains(searchQuery, ignoreCase = true)
+            
+            val matchesCategory = when (selectedCategory) {
+                "All" -> true
+                "Starred" -> rec.isFavorite
+                else -> rec.tag.equals(selectedCategory, ignoreCase = true)
+            }
+            matchesSearch && matchesCategory
+        }
+    }
+
     // Find current active playing recording item for detailed stats
     val playingRecording = remember(recordings, playingId) {
         recordings.find { it.id == playingId }
@@ -124,6 +151,33 @@ fun VoiceRecorderApp(
                     }
                 },
                 actions = {
+                    // Search toggle action
+                    IconButton(
+                        onClick = { 
+                            isSearchExpanded = !isSearchExpanded
+                            if (!isSearchExpanded) viewModel.setSearchQuery("") 
+                        },
+                        modifier = Modifier.testTag("action_search_toggle")
+                    ) {
+                        Icon(
+                            imageVector = if (isSearchExpanded) Icons.Default.Close else Icons.Default.Search,
+                            contentDescription = "Search audio files",
+                            tint = if (isSearchExpanded) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+
+                    // Theme Studio toggle action
+                    IconButton(
+                        onClick = { isThemeStudioExpanded = !isThemeStudioExpanded },
+                        modifier = Modifier.testTag("action_theme_studio_toggle")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Settings,
+                            contentDescription = "Design Studio Settings",
+                            tint = if (isThemeStudioExpanded) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+
                     BadgedBox(
                         badge = {
                             Badge {
@@ -169,6 +223,172 @@ fun VoiceRecorderApp(
                     .fillMaxSize()
                     .padding(horizontal = 16.dp)
             ) {
+                // Collapsible Theme Studio Drawer
+                AnimatedVisibility(
+                    visible = isThemeStudioExpanded,
+                    enter = expandVertically() + fadeIn(),
+                    exit = shrinkVertically() + fadeOut()
+                ) {
+                    Card(
+                        shape = RoundedCornerShape(20.dp),
+                        colors = CardDefaults.cardColors(
+                            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f)
+                        ),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f)),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(bottom = 12.dp)
+                            .testTag("theme_studio_card")
+                    ) {
+                        Column(modifier = Modifier.padding(14.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Icon(
+                                        imageVector = Icons.Default.Settings,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(
+                                        text = "Theme Studio",
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 14.sp,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                }
+
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Text(
+                                        text = if (isDarkMode) "Dark" else "Light",
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                    Switch(
+                                        checked = isDarkMode,
+                                        onCheckedChange = { viewModel.toggleDarkMode() },
+                                        thumbContent = null,
+                                        colors = SwitchDefaults.colors(
+                                            checkedThumbColor = MaterialTheme.colorScheme.primary,
+                                            checkedTrackColor = MaterialTheme.colorScheme.primaryContainer,
+                                            uncheckedThumbColor = MaterialTheme.colorScheme.outline,
+                                            uncheckedTrackColor = MaterialTheme.colorScheme.surfaceVariant
+                                        ),
+                                        modifier = Modifier.testTag("dark_mode_toggle_switch")
+                                    )
+                                }
+                            }
+
+                            Spacer(modifier = Modifier.height(10.dp))
+                            Text(
+                                text = "Select Pastel Base Theme",
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f),
+                                modifier = Modifier.padding(bottom = 8.dp)
+                            )
+
+                            // Horizontal Theme selection dots
+                            val themeNames = listOf("Lavender Bloom", "Minty Breeze", "Sakura Blossom", "Honey Butter", "Ocean Mist")
+                            val themeColors = listOf(
+                                Color(0xFF8E7CBE), // Lavender
+                                Color(0xFF3A887E), // Mint
+                                Color(0xFFC46C7E), // Sakura
+                                Color(0xFFB18825), // Honey
+                                Color(0xFF5277A3)  // Ocean
+                            )
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                themeColors.forEachIndexed { idx, col ->
+                                    Column(
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                        modifier = Modifier
+                                            .clickable { viewModel.setTheme(idx) }
+                                            .padding(2.dp)
+                                            .testTag("theme_dot_$idx")
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(36.dp)
+                                                .clip(CircleShape)
+                                                .background(col)
+                                                .border(
+                                                    width = if (currentThemeIndex == idx) 2.5.dp else 1.dp,
+                                                    color = if (currentThemeIndex == idx) MaterialTheme.colorScheme.primary else Color.Transparent,
+                                                    shape = CircleShape
+                                                ),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            if (currentThemeIndex == idx) {
+                                                Icon(
+                                                    imageVector = Icons.Default.Check,
+                                                    contentDescription = "Selected",
+                                                    tint = Color.White,
+                                                    modifier = Modifier.size(14.dp)
+                                                )
+                                            }
+                                        }
+                                        Spacer(modifier = Modifier.height(4.dp))
+                                        Text(
+                                            text = themeNames[idx].split(" ")[0],
+                                            fontSize = 9.sp,
+                                            fontWeight = if (currentThemeIndex == idx) FontWeight.Bold else FontWeight.Normal,
+                                            color = if (currentThemeIndex == idx) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Collapsible Search text field
+                AnimatedVisibility(
+                    visible = isSearchExpanded,
+                    enter = expandVertically() + fadeIn(),
+                    exit = shrinkVertically() + fadeOut()
+                ) {
+                    OutlinedTextField(
+                        value = searchQuery,
+                        onValueChange = { viewModel.setSearchQuery(it) },
+                        placeholder = { Text("Search recordings by name or notes...", fontSize = 13.sp) },
+                        leadingIcon = {
+                            Icon(imageVector = Icons.Default.Search, contentDescription = null, modifier = Modifier.size(20.dp))
+                        },
+                        trailingIcon = {
+                            if (searchQuery.isNotEmpty()) {
+                                IconButton(onClick = { viewModel.setSearchQuery("") }) {
+                                    Icon(imageVector = Icons.Default.Clear, contentDescription = "Clear search", modifier = Modifier.size(20.dp))
+                                }
+                            }
+                        },
+                        singleLine = true,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(bottom = 12.dp)
+                            .testTag("list_search_input"),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedTextColor = MaterialTheme.colorScheme.onSurface,
+                            unfocusedTextColor = MaterialTheme.colorScheme.onSurface,
+                            focusedBorderColor = MaterialTheme.colorScheme.primary,
+                            unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant
+                        ),
+                        shape = RoundedCornerShape(14.dp)
+                    )
+                }
+
                 // WORKSTATION AREA: Microphone or Player
                 AnimatedContent(
                     targetState = recordingState != RecordingState.IDLE,
@@ -248,7 +468,56 @@ fun VoiceRecorderApp(
                     modifier = Modifier.padding(bottom = 8.dp, start = 4.dp)
                 )
 
-                if (recordings.isEmpty()) {
+                // Scrollable Pastel Category filters
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = 12.dp)
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    val categories = listOf("All", "Memo", "Work", "Ideas", "Personal", "Starred")
+                    val categoryIcons = listOf(
+                        Icons.Default.List,
+                        Icons.Default.Notifications,
+                        Icons.Default.Build,
+                        Icons.Default.Done,
+                        Icons.Default.Person,
+                        Icons.Default.Star
+                    )
+                    categories.forEachIndexed { i, cat ->
+                        val isSelected = selectedCategory == cat
+                        val containerColor = if (isSelected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f)
+                        val contentColor = if (isSelected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant
+
+                        Row(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(20.dp))
+                                .background(containerColor)
+                                .clickable { viewModel.setSelectedCategory(cat) }
+                                .padding(horizontal = 14.dp, vertical = 8.dp)
+                                .testTag("tag_chip_$cat"),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Icon(
+                                imageVector = categoryIcons[i],
+                                contentDescription = null,
+                                tint = contentColor,
+                                modifier = Modifier.size(13.dp)
+                            )
+                            Text(
+                                text = cat,
+                                fontSize = 11.sp,
+                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold,
+                                color = contentColor
+                            )
+                        }
+                    }
+                }
+
+                if (filteredRecordings.isEmpty()) {
                     EmptyRecordingsWidget()
                 } else {
                     LazyColumn(
@@ -257,7 +526,7 @@ fun VoiceRecorderApp(
                             .fillMaxWidth()
                             .weight(1f)
                     ) {
-                        items(recordings, key = { it.id }) { item ->
+                        items(filteredRecordings, key = { it.id }) { item ->
                             RecordingItemRow(
                                 recording = item,
                                 isPlaying = playingId == item.id && isPlaying,
@@ -271,7 +540,10 @@ fun VoiceRecorderApp(
                                 onTrimClick = { viewModel.setTrimTarget(item) },
                                 onShareClick = { viewModel.shareRecording(item, context) },
                                 onDeleteClick = { viewModel.deleteRecording(item) },
-                                onMergeCheckToggle = { viewModel.toggleMergeSelection(item.id) }
+                                onMergeCheckToggle = { viewModel.toggleMergeSelection(item.id) },
+                                onFavoriteToggle = { viewModel.toggleFavorite(item) },
+                                onNotesSave = { notes -> viewModel.updateNotes(item, notes) },
+                                onTagSelect = { tag -> viewModel.updateTag(item, tag) }
                             )
                         }
                     }
@@ -1007,7 +1279,10 @@ fun RecordingItemRow(
     onTrimClick: () -> Unit,
     onShareClick: () -> Unit,
     onDeleteClick: () -> Unit,
-    onMergeCheckToggle: () -> Unit
+    onMergeCheckToggle: () -> Unit,
+    onFavoriteToggle: () -> Unit,
+    onNotesSave: (String) -> Unit,
+    onTagSelect: (String) -> Unit
 ) {
     var expanded by remember { mutableStateOf(false) }
 
@@ -1069,6 +1344,23 @@ fun RecordingItemRow(
                             overflow = TextOverflow.Ellipsis,
                             color = MaterialTheme.colorScheme.onSurface
                         )
+                        
+                        // Faint decorative display of tags
+                        if (recording.tag != "Memo") {
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .background(MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.6f))
+                                    .padding(horizontal = 6.dp, vertical = 2.dp)
+                            ) {
+                                Text(
+                                    text = recording.tag,
+                                    fontSize = 9.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onSecondaryContainer
+                                )
+                            }
+                        }
                     }
                     Spacer(modifier = Modifier.height(2.dp))
                     Text(
@@ -1080,11 +1372,24 @@ fun RecordingItemRow(
 
                 Spacer(modifier = Modifier.width(12.dp))
 
-                // Duration tag and expand action or Checkbox Selection for Merging
+                // Star bookmarking, Duration, and Merge Checkboxes
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
+                    // Tap bookmarking
+                    IconButton(
+                        onClick = onFavoriteToggle,
+                        modifier = Modifier.size(28.dp).testTag("favorite_btn_${recording.id}")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Star,
+                            contentDescription = "Star bookmark",
+                            tint = if (recording.isFavorite) Color(0xFFEBC169) else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.25f),
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+
                     Text(
                         text = formatDuration(recording.durationMs),
                         fontSize = 12.sp,
@@ -1132,6 +1437,86 @@ fun RecordingItemRow(
             ) {
                 Column {
                     Spacer(modifier = Modifier.height(12.dp))
+                    
+                    // Connected categorizer tag selections row
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            text = "Classify:",
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        val choices = listOf("Memo", "Work", "Ideas", "Personal")
+                        choices.forEach { label ->
+                            val isChosen = recording.tag == label
+                            val containerCol = if (isChosen) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent
+                            val borderCol = if (isChosen) Color.Transparent else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+                            
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(containerCol)
+                                    .border(BorderStroke(1.dp, borderCol), RoundedCornerShape(8.dp))
+                                    .clickable { onTagSelect(label) }
+                                    .padding(horizontal = 10.dp, vertical = 4.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = label,
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (isChosen) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(10.dp))
+
+                    // Editable annotational Notes Input text area
+                    var notesValue by remember(recording.notes) { mutableStateOf(recording.notes) }
+                    val isNotesEdited = notesValue != recording.notes
+
+                    OutlinedTextField(
+                        value = notesValue,
+                        onValueChange = { notesValue = it },
+                        placeholder = { Text("Jot down quick summaries, meeting logs, or ideas here...", fontSize = 11.sp) },
+                        label = { Text("Memos & Sticky Notes", fontSize = 11.sp, fontWeight = FontWeight.SemiBold) },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(84.dp)
+                            .testTag("notes_input_field_${recording.id}"),
+                        textStyle = LocalTextStyle.current.copy(fontSize = 12.sp),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedTextColor = MaterialTheme.colorScheme.onSurface,
+                            unfocusedTextColor = MaterialTheme.colorScheme.onSurface,
+                            focusedBorderColor = MaterialTheme.colorScheme.primary,
+                            unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)
+                        ),
+                        singleLine = false,
+                        maxLines = 3,
+                        trailingIcon = {
+                            if (isNotesEdited) {
+                                IconButton(
+                                    onClick = { onNotesSave(notesValue) },
+                                    modifier = Modifier.testTag("notes_save_btn_${recording.id}")
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Check,
+                                        contentDescription = "Save sticky notes",
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                            }
+                        }
+                    )
+
+                    Spacer(modifier = Modifier.height(10.dp))
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f))
                     Spacer(modifier = Modifier.height(8.dp))
 

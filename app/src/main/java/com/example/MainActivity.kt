@@ -18,6 +18,9 @@ import com.example.ui.MainViewModel
 import com.example.ui.VoiceRecorderApp
 import com.example.ui.theme.MyApplicationTheme
 
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+
 class MainActivity : ComponentActivity() {
     private val viewModel: MainViewModel by viewModels()
 
@@ -39,7 +42,10 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContent {
-            MyApplicationTheme {
+            val currentTheme by viewModel.currentTheme.collectAsState()
+            val isDarkMode by viewModel.isDarkMode.collectAsState()
+
+            MyApplicationTheme(themeIndex = currentTheme, darkTheme = isDarkMode) {
                 Scaffold(modifier = Modifier.fillMaxSize()) { innerPadding ->
                     VoiceRecorderApp(
                         viewModel = viewModel,
