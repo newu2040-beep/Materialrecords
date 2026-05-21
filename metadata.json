@@ -1,0 +1,6 @@
+{
+  "name": "Voice Recorder",
+  "description": "An expressive Material 3 voice recorder featuring high-quality audio recording, custom renaming, wavy visualization, speed controls, and advanced clip trimming/merging.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
